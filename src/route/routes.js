@@ -7,6 +7,9 @@ const routes = {
     about: '/about',
     content: '/contact',
     checkout: '/checkout',
+    snap: '/snap',
+    wishlist: '/wishlist',
+    orders: '/orders',
 };
 
 export default routes;

@@ -29,5 +29,7 @@
 }
 
 body {
-  background: #fff;
+  background: #faf7f5;
+  color: #2b2220;
+  -webkit-font-smoothing: antialiased;
 }

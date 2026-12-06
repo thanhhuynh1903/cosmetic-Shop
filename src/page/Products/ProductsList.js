@@ -1,22 +1,24 @@
-import Card from "../../components/Card/Card"
+import { motion } from "framer-motion";
+import { SearchX } from "lucide-react";
+import Card from "../../components/Card/Card";
 
-export default function ProductsList({ products, loading }) {
-  if (loading) {
+export default function ProductsList({ products, onReset }) {
+  if (!products.length) {
     return (
-      <div className="w-full flex justify-center items-center py-20">
-        <div className="animate-pulse flex flex-col items-center">
-          <div className="h-12 w-12 rounded-full border-4 border-t-[#C28B7A] border-r-[#C28B7A] border-b-transparent border-l-transparent animate-spin"></div>
-          <p className="mt-4 text-[#C28B7A] font-medium">Loading products...</p>
-        </div>
+      <div className="flex flex-col items-center gap-3 rounded-3xl bg-white py-20 text-center">
+        <SearchX className="text-rose" size={36} />
+        <p className="font-medium">No products match your filters</p>
+        {onReset && <button onClick={onReset} className="text-sm text-rose underline underline-offset-4">Clear all filters</button>}
       </div>
-    )
+    );
   }
-
   return (
-    <div className="flex flex-wrap md:justify-start md:gap-5 sm:justify-start gap-4 px-2 sm:px-4 md:px-6">
-      {products.map((product) => (
-        <Card key={product.id} product={product} expired={true} isSwiper={false}/>
+    <div className="grid grid-cols-2 gap-3 md:gap-6 lg:grid-cols-3 xl:grid-cols-4">
+      {products.map((product, i) => (
+        <motion.div key={product.id} initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.4, delay: (i % 4) * 0.06 }}>
+          <Card product={product} />
+        </motion.div>
       ))}
     </div>
-  )
+  );
 }

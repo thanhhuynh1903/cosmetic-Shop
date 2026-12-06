@@ -12,7 +12,7 @@ export default function Sidebar({
   isMobile = false, // Prop để xác định có phải mobile không
 }) {
   const allCategories = categorys.flatMap((cate) => cate.category);
-  const uniqueCates = [...new Set(allCategories)].filter((cate) => cate !== "");
+  const uniqueCates = [...new Set(allCategories)].filter(Boolean);
 
   const handleCategoryClick = (category) => {
     setCategoryFilter(category);
@@ -55,7 +55,7 @@ export default function Sidebar({
                     onClick={() => handleCategoryClick(item)}
                     className="flex items-center w-full p-2 text-[#7D6E67] rounded-lg hover:bg-[#F8F0ED] hover:text-[#C28B7A] transition-colors duration-200 text-left"
                   >
-                    <span className="flex-1 ms-3 whitespace-nowrap">{item}</span>
+                    <span className="flex-1 ms-3 whitespace-nowrap capitalize">{item.replace(/_/g, " ")}</span>
                     <span className="inline-flex items-center justify-center w-5 h-5 text-xs font-medium text-[#C28B7A] bg-[#F8F0ED] rounded-full">
                       {categoryCount[item] || 0}
                     </span>
