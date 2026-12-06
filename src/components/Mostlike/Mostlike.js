@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import Card from "../Card/Card";
-import useProductStore from "../../util/zustandfetch";
+import useAllProductStore from "../../util/zustandfetchAllproduct";
 import { Autoplay, Navigation, Scrollbar } from "swiper/modules";
 import "swiper/css/navigation";
 import "./Mostlike.css";
@@ -12,13 +12,17 @@ import "swiper/css";
 import { MostlikeProductsSkeleton } from "../SkeleteLoading/SkeletonLoading";
 
 export default function Mostlike() {
-  const { products, fetchProducts, isLoading, error } = useProductStore();
+  const { products: all, fetchAllProducts, isLoading, error } = useAllProductStore();
+  const products = useMemo(
+    () => [...all].filter((p) => p.rating).sort((a, b) => b.rating - a.rating).slice(0, 10),
+    [all]
+  );
 
   useEffect(() => {
-    fetchProducts();
-  }, []);
+    fetchAllProducts();
+  }, [fetchAllProducts]);
 
-  if (isLoading) {
+  if (isLoading && !products.length) {
     return <MostlikeProductsSkeleton />;
   }
 
@@ -31,10 +35,9 @@ export default function Mostlike() {
   }
 
   return (
-    <div className="my-8 px-2 md:px-4">
-      <h2 className="text-center text-[#C28B7A] mb-4 md:mb-6 text-2xl md:text-3xl lg:text-[35px] font-medium">
-        Most liked products
-      </h2>
+    <section className="mx-auto my-12 w-[92%] max-w-7xl">
+      <p className="text-xs uppercase tracking-[0.3em] text-rose">Loved by our community</p>
+      <h2 className="mb-6 mt-2 text-3xl font-semibold md:text-4xl">Best sellers</h2>
 
       {/* Mobile indicator for swipe */}
       <div className="flex justify-center md:hidden mb-3">
@@ -48,7 +51,7 @@ export default function Mostlike() {
       <Swiper
         className="!pb-8"
         modules={[Autoplay, Navigation, Scrollbar]}
-        spaceBetween={0}
+        spaceBetween={20}
         slidesPerView={1.2}
         breakpoints={{
           360: { slidesPerView: 1.3 },
@@ -74,12 +77,12 @@ export default function Mostlike() {
         {products.map((product) => (
           <SwiperSlide
             key={product.id}
-            className="h-auto !w-[300px] sm:!w-[320px]"
+            className="!h-auto !w-[260px] py-4 sm:!w-[280px]"
           >
-            <Card product={product} isSwiper={true} />
+            <Card product={product} />
           </SwiperSlide>
         ))}
       </Swiper>
-    </div>
+    </section>
   );
 }

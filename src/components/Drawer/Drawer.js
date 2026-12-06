@@ -1,112 +1,76 @@
-import React from "react";
-import useCartStore from "../../util/zustandCartState";
+import { useEffect } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { AnimatePresence, motion } from "framer-motion";
+import { ShoppingBag, X } from "lucide-react";
+import useCartStore, { formatMoney, getTotals } from "../../util/zustandCartState";
 import CardOrder from "../CardOrder/CardOrder";
-import { useNavigate } from "react-router-dom";
+import VndPrice from "../VndPrice/VndPrice";
 
 export default function Drawer() {
-  const { isOpen, toggleDrawer, cart } = useCartStore(); // Destructuring state from Zustand store
+  const { isOpen, closeDrawer, cart } = useCartStore();
   const navigate = useNavigate();
-  const handleNavigate = () => {
-    toggleDrawer();
+  const { subtotal } = getTotals(cart);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e) => e.key === "Escape" && closeDrawer();
+    window.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [isOpen, closeDrawer]);
+
+  const checkout = () => {
+    closeDrawer();
     navigate("/checkout");
   };
 
-  function calculateSubtotal(items) {
-    // Calculate item totals and overall subtotal
-    const itemTotals = items.map((item) => {
-      const price = parseFloat(item.price);
-      const total = price * item.quantity;
-      return {
-        name: item.name,
-        price: price,
-        quantity: item.quantity,
-        total: total,
-      };
-    });
-
-    // Calculate final subtotal
-    const subtotal = itemTotals.reduce((sum, item) => sum + item.total, 0).toFixed(2);
-    return subtotal;
-  }
-
   return (
-    <main>
-      {/* Drawer Section */}{" "}
-      <section
-        className={`fixed top-0 right-0 z-40 h-screen p-4 overflow-y-auto transition-transform ease-in-out duration-300 ${
-          isOpen ? "translate-x-0" : "translate-x-full"
-        } bg-white w-full sm:w-[30rem] dark:bg-gray-800`} // w-full for mobile, sm:w-[30rem] for larger screens
-        tabIndex="-1"
-        aria-labelledby="drawer-right-label"
-      >
-        <div className="flex justify-center">
-          <h5
-            id="drawer-right-label"
-            className="inline-flex text-center items-center mb-4 text-base font-semibold text-gray-500 dark:text-gray-400"
-          >
-            Shopping Bag
-          </h5>
-        </div>
-        <button
-          onClick={toggleDrawer}
-          type="button"
-          className="text-gray-400 bg-transparent hover:bg-gray-200 hover:text-gray-900 rounded-lg text-sm w-8 h-8 absolute top-2.5 right-2.5 inline-flex items-center justify-center"
-        >
-          <svg
-            className="w-3 h-3"
-            aria-hidden="true"
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 14 14"
-          >
-            <path
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              d="m1 1 6 6m0 0 6 6M7 7l6-6M7 7l-6 6"
-            />
-          </svg>
-          <span className="sr-only">Close menu</span>
-        </button>
-        <hr className="mb-5 text-[#96a3b3]" />
-        <div className="space-y-2 overflow-y-auto max-h-[466px] ">
-          {cart.map((item) => (
-            <CardOrder cart={item} />
-          ))}
-          {!cart.length && <p className="text-center">No item in cart</p>}
-        </div>
-        <hr className="my-5 text-[#96a3b3]" />
-        <div>
-          <p className="text-sm text-[#96a3b3]">
-            You have <strong>{cart.length} items</strong> in your bag
-          </p>
-        </div>
-        {cart.length > 0 && (
-          <div className="flex-direction flex flex-col">
-            <div className="flex justify-between mb-5">
-              <h4 className="font-bold">Subtotal </h4>
-              <h5>${calculateSubtotal(cart)}</h5>
-            </div>
-            <article className="grid grid-cols gap-4">
-              <button
-                disabled={cart.length ? false : true}
-                onClick={handleNavigate}
-                className="px-4 py-2 text-sm font-medium text-center text-white bg-black  rounded-[20px] focus:outline-none hover:outline hover:outline-[#C5C7CA] hover:text-[#C5C7CA] focus:z-10 focus:ring-4 focus:ring-[#C5C7CA] "
-              >
-                Continue to checkout
-              </button>
-            </article>
-          </div>
-        )}
-      </section>
-      {/* Overlay to close drawer when clicked outside */}
+    <AnimatePresence>
       {isOpen && (
-        <section
-          className="w-screen h-full bg-black bg-opacity-80 fixed top-0 left-0 z-30"
-          onClick={toggleDrawer}
-        ></section>
+        <>
+          <motion.div key="overlay" className="fixed inset-0 z-[60] bg-ink/40 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={closeDrawer} />
+          <motion.aside key="panel" role="dialog" aria-modal="true" aria-label="Shopping bag" className="fixed right-0 top-0 z-[70] flex h-full w-full flex-col bg-cream shadow-2xl sm:w-[440px]" initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }} transition={{ type: "spring", damping: 32, stiffness: 300 }}>
+            <div className="flex items-center justify-between border-b border-ink/10 px-6 py-5">
+              <h2 className="text-lg font-semibold">Your bag <span className="text-ink/40">({cart.length})</span></h2>
+              <button onClick={closeDrawer} aria-label="Close bag" className="grid h-10 w-10 place-items-center rounded-full hover:bg-rose-light">
+                <X size={20} />
+              </button>
+            </div>
+
+            {cart.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+                <div className="grid h-20 w-20 place-items-center rounded-full bg-rose-light text-rose"><ShoppingBag size={32} /></div>
+                <p className="text-lg font-medium">Your bag is empty</p>
+                <p className="text-sm text-ink/50">Find something you'll love.</p>
+                <Link to="/products" onClick={closeDrawer} className="mt-2 rounded-full bg-ink px-8 py-3 text-sm font-medium text-white hover:bg-rose">Start shopping</Link>
+              </div>
+            ) : (
+              <>
+                <ul className="flex-1 space-y-3 overflow-y-auto px-6 py-5">
+                  <AnimatePresence initial={false}>
+                    {cart.map((item) => <CardOrder key={item.uniqueId} item={item} />)}
+                  </AnimatePresence>
+                </ul>
+                <div className="space-y-4 border-t border-ink/10 bg-white px-6 py-5">
+                  <div className="flex justify-between text-base">
+                    <span>Subtotal</span>
+                    <span className="text-right">
+                      <span className="block font-semibold">{formatMoney(subtotal)}</span>
+                      <VndPrice usd={subtotal} />
+                    </span>
+                  </div>
+                  <p className="text-xs text-ink/50">Tax calculated at checkout. Shipping is free.</p>
+                  <button onClick={checkout} className="w-full rounded-full bg-ink py-4 text-sm font-semibold tracking-wide text-white transition hover:bg-rose">Checkout</button>
+                  <button onClick={closeDrawer} className="w-full text-sm text-ink/60 underline-offset-4 hover:underline">Continue shopping</button>
+                </div>
+              </>
+            )}
+          </motion.aside>
+        </>
       )}
-    </main>
+    </AnimatePresence>
   );
 }

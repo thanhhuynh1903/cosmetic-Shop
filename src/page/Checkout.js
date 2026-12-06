@@ -1,630 +1,258 @@
-import React, { useState } from "react";
-import ItemCheckout from "../components/ItemCheckout/ItemCheckout";
-import { Link } from "react-router-dom";
-import "../components/layouts/Header/Header.css";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import emailjs from "@emailjs/browser";
-import useUserState from "../util/zustandUserState";
+import { ArrowLeft, Loader2, Lock, ShoppingBag } from "lucide-react";
+import CheckoutSteps from "../components/CheckoutSteps/CheckoutSteps";
+import useCartStore, { formatMoney, getTotals } from "../util/zustandCartState";
 import useOrderStore from "../util/zustandOrderId";
+import validateCheckout from "../util/validateCheckout";
+import VndPrice from "../components/VndPrice/VndPrice";
+
+const EMPTY_FORM = {
+  email: "", firstName: "", lastName: "", company: "", address: "", apartment: "",
+  city: "", province: "", postalCode: "", phone: "", country: "Vietnam",
+  newsOffers: false, textOffers: false,
+};
+
+const inputCls = (invalid) =>
+  `w-full rounded-xl border bg-white px-4 py-3 text-sm outline-none transition focus:ring-4 ${
+    invalid ? "border-red-400 focus:ring-red-100" : "border-ink/10 focus:border-rose focus:ring-rose/15"
+  }`;
+
+function Field({ name, label, form, errors, touched, onChange, onBlur, type = "text", optional, className = "", autoComplete }) {
+  const error = touched[name] && errors[name];
+  return (
+    <label className={`block ${className}`}>
+      <span className="mb-1.5 block text-xs font-medium text-ink/60">
+        {label} {optional ? <span className="text-ink/30">(optional)</span> : <span className="text-rose">*</span>}
+      </span>
+      <input name={name} type={type} value={form[name]} onChange={onChange} onBlur={onBlur} autoComplete={autoComplete} aria-invalid={!!error} aria-describedby={error ? `${name}-error` : undefined} className={inputCls(error)} />
+      {error && <span id={`${name}-error`} className="mt-1 block text-xs text-red-500">{error}</span>}
+    </label>
+  );
+}
+
+const VN_API = "https://provinces.open-api.vn/api/v2";
+const getJSON = (url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))));
+
+function SelectField({ name, label, value, onChange, options, placeholder, errors, touched, disabled }) {
+  const error = touched[name] && errors[name];
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-xs font-medium text-ink/60">{label} <span className="text-rose">*</span></span>
+      <select name={name} value={value} onChange={onChange} disabled={disabled} aria-invalid={!!error} aria-describedby={error ? `${name}-error` : undefined} className={`${inputCls(error)} disabled:opacity-50`}>
+        <option value="">{placeholder}</option>
+        {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+      </select>
+      {error && <span id={`${name}-error`} className="mt-1 block text-xs text-red-500">{error}</span>}
+    </label>
+  );
+}
+
+// Province -> ward pickers backed by the official 2025 administrative units (34 provinces).
+// Falls back to free-text inputs if the address API is unreachable, so checkout never blocks.
+function AddressFields({ fieldProps, setForm, setTouched }) {
+  const [provinces, setProvinces] = useState([]);
+  const [wards, setWards] = useState([]);
+  const [provinceCode, setProvinceCode] = useState("");
+  const [apiDown, setApiDown] = useState(false);
+  const latest = useRef("");
+
+  useEffect(() => {
+    getJSON(`${VN_API}/p/`).then(setProvinces).catch(() => setApiDown(true));
+  }, []);
+
+  const pickProvince = (e) => {
+    const code = e.target.value;
+    const province = provinces.find((p) => String(p.code) === code);
+    latest.current = code;
+    setProvinceCode(code);
+    setWards([]);
+    setForm((f) => ({ ...f, province: province?.name || "", city: "" }));
+    setTouched((t) => ({ ...t, province: true }));
+    if (!code) return;
+    getJSON(`${VN_API}/p/${code}?depth=2`)
+      .then((data) => latest.current === code && setWards(data.wards || []))
+      .catch(() => setApiDown(true));
+  };
+  const pickWard = (e) => {
+    setForm((f) => ({ ...f, city: e.target.value }));
+    setTouched((t) => ({ ...t, city: true }));
+  };
+
+  if (apiDown) {
+    return (
+      <>
+        <Field name="province" label="Province / City" autoComplete="address-level1" {...fieldProps} />
+        <Field name="city" label="Ward / Commune" autoComplete="address-level2" {...fieldProps} />
+      </>
+    );
+  }
+  return (
+    <>
+      <SelectField {...fieldProps} name="province" label="Province / City" value={provinceCode} onChange={pickProvince} placeholder={provinces.length ? "Select province" : "Loading…"} options={provinces.map((p) => [String(p.code), p.name])} disabled={!provinces.length}  />
+      <SelectField {...fieldProps} name="city" label="Ward / Commune" value={fieldProps.form.city} onChange={pickWard} placeholder={provinceCode && !wards.length ? "Loading…" : "Select ward"} options={wards.map((w) => [w.name, w.name])} disabled={!wards.length}  />
+    </>
+  );
+}
+
+const Section = ({ title, children }) => (
+  <section className="rounded-3xl bg-white p-6 md:p-8">
+    <h2 className="mb-5 text-lg font-semibold">{title}</h2>
+    {children}
+  </section>
+);
+
 export default function Checkout() {
   const navigate = useNavigate();
-  const { user, setUser } = useUserState();
-  // State cho form data và errors
-  const { order, setOrder } = useOrderStore();
-  const [formData, setFormData] = useState({
-    email: "",
-    firstName: "",
-    lastName: "",
-    company: "",
-    address: "",
-    apartment: "",
-    city: "",
-    province: "",
-    postalCode: "",
-    phone: "",
-    country: "Vietnam",
-    newsOffers: false,
-    textOffers: false,
-  });
-
-  const [errors, setErrors] = useState({});
+  const { cart, removeAllCart } = useCartStore();
+  const addOrder = useOrderStore((s) => s.addOrder);
+  const [form, setForm] = useState(EMPTY_FORM);
   const [touched, setTouched] = useState({});
-  const [cartItems, setCartItems] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const errors = validateCheckout(form);
+  const totals = getTotals(cart);
 
-  // callback nhận cartItems từ ItemCheckout
-  const handleProductsChange = (items) => {
-    setCartItems(items);
-  };
-
-  // Xử lý thay đổi input
-  const handleChange = (e) => {
+  const onChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setFormData({
-      ...formData,
-      [name]: type === "checkbox" ? checked : value,
-    });
-
-    // Validate khi người dùng thay đổi giá trị
-    validateField(name, type === "checkbox" ? checked : value);
+    setForm((f) => ({ ...f, [name]: type === "checkbox" ? checked : value }));
   };
+  const onBlur = (e) => setTouched((t) => ({ ...t, [e.target.name]: true }));
+  const fieldProps = { form, errors, touched, onChange, onBlur };
 
-  // Đánh dấu field đã được chạm vào
-  const handleBlur = (e) => {
-    const { name } = e.target;
-    setTouched({
-      ...touched,
-      [name]: true,
-    });
-    validateField(name, formData[name]);
-  };
+  const sendEmail = (order) =>
+    emailjs.send(
+      process.env.REACT_APP_SERVICE_ID,
+      process.env.REACT_APP_TEMPLATE_ID,
+      {
+        order_id: order.id,
+        orders: order.items.map((item) => ({
+          name: item.name,
+          image_url: item.image?.startsWith("http") ? item.image : `https:${item.image || ""}`,
+          price: item.price,
+          units: item.quantity,
+        })),
+        cost: { shipping: order.totals.shipping, tax: order.totals.tax.toFixed(2), total: order.totals.total.toFixed(2) },
+        email: order.customer.email,
+      },
+      process.env.REACT_APP_USER_ID
+    );
 
-  // Validate từng field
-  const validateField = (name, value) => {
-    let newErrors = { ...errors };
-
-    switch (name) {
-      case "email":
-        if (!value) {
-          newErrors.email = "Email là bắt buộc";
-        } else if (!/\S+@\S+\.\S+/.test(value)) {
-          newErrors.email = "Email không hợp lệ";
-        } else {
-          delete newErrors.email;
-        }
-        break;
-
-      case "firstName":
-        if (!value) {
-          newErrors.firstName = "Họ là bắt buộc";
-        } else {
-          delete newErrors.firstName;
-        }
-        break;
-
-      case "lastName":
-        if (!value) {
-          newErrors.lastName = "Tên là bắt buộc";
-        } else {
-          delete newErrors.lastName;
-        }
-        break;
-
-      case "address":
-        if (!value) {
-          newErrors.address = "Địa chỉ là bắt buộc";
-        } else {
-          delete newErrors.address;
-        }
-        break;
-
-      case "city":
-        if (!value) {
-          newErrors.city = "Thành phố là bắt buộc";
-        } else {
-          delete newErrors.city;
-        }
-        break;
-
-      case "province":
-        if (!value) {
-          newErrors.province = "Tỉnh/thành là bắt buộc";
-        } else {
-          delete newErrors.province;
-        }
-        break;
-
-      case "postalCode":
-        if (!value) {
-          newErrors.postalCode = "Mã bưu điện là bắt buộc";
-        } else if (!/^\d{5,6}$/.test(value)) {
-          newErrors.postalCode = "Mã bưu điện không hợp lệ";
-        } else {
-          delete newErrors.postalCode;
-        }
-        break;
-
-      case "phone":
-        if (!value) {
-          newErrors.phone = "Số điện thoại là bắt buộc";
-        } else if (!/^[0-9]{10,11}$/.test(value.replace(/[^0-9]/g, ""))) {
-          newErrors.phone = "Số điện thoại không hợp lệ";
-        } else {
-          delete newErrors.phone;
-        }
-        break;
-
-      default:
-        break;
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  // Validate toàn bộ form
-  const validateForm = () => {
-    const requiredFields = [
-      "email",
-      "firstName",
-      "lastName",
-      "address",
-      "city",
-      "province",
-      "postalCode",
-      "phone",
-    ];
-    let newErrors = {};
-    let newTouched = {};
-
-    requiredFields.forEach((field) => {
-      newTouched[field] = true;
-      if (!formData[field]) {
-        newErrors[field] = `${field} là bắt buộc`;
-      } else {
-        validateField(field, formData[field]);
-      }
-    });
-
-    setTouched(newTouched);
-    setErrors({ ...newErrors, ...errors });
-
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const handleCancelCheckout = () => {
-    navigate("/products");
-  };
-
-  const handleConfirmCheckout = async (e) => {
+  const onSubmit = async (e) => {
     e.preventDefault();
-
-    if (validateForm()) {
-      setUser(formData);
-
-      const emailSent = await handleSendEmail();
-
-      if (emailSent) {
-        navigate("/complete");
-        console.log("Đơn hàng đã được gửi thành công!");
-      } else {
-        console.log(emailSent);
-
-        alert("Lỗi khi gửi email!");
-      }
-    } else {
-      alert("Vui lòng điền đầy đủ thông tin bắt buộc");
+    if (submitting) return;
+    const invalid = Object.keys(errors);
+    if (invalid.length) {
+      setTouched(Object.fromEntries(invalid.map((name) => [name, true])));
+      document.getElementsByName(invalid[0])[0]?.focus();
+      return;
     }
-  };
-
-  const handleSendEmail = async () => {
+    setSubmitting(true);
+    setSubmitError("");
+    const order = { id: "ORD_" + Date.now(), items: cart, totals, customer: form, createdAt: new Date().toISOString() };
     try {
-      // Tạo mảng các sản phẩm
-      console.log(cartItems);
-      const orderItems = cartItems.map((item) => ({
-        name: item.name,
-        image_url: item.image.startsWith("http")
-          ? item.image
-          : `https:${item.image}`,
-        price: item.price,
-        units: item.quantity,
-      }));
-
-      // Tính tổng giá trị đơn hàng
-      const subtotal = cartItems.reduce(
-        (sum, item) => sum + item.price * item.quantity,
-        0
-      );
-
-      // Giả sử phí vận chuyển và thuế
-      // Trong thực tế, bạn nên tính toán các giá trị này
-      const shippingFee = 0; // Miễn phí vận chuyển
-      const taxRate = 0.08; // Thuế 8%
-      const taxFee = Math.round(subtotal * taxRate);
-      const totalCost = subtotal + shippingFee + taxFee;
-      const orderInitial = "ORD_" + Date.now();
-      setOrder(orderInitial);
-      const orderData = {
-        order_id: orderInitial,
-        orders: orderItems, // Mảng các sản phẩm
-        cost: {
-          shipping: shippingFee,
-          tax: taxFee,
-          total: totalCost.toFixed(2),
-        },
-        email: formData.email,
-      };
-
-      const result = await emailjs.send(
-        `${process.env.REACT_APP_SERVICE_ID}`,
-        `${process.env.REACT_APP_TEMPLATE_ID}`,
-        orderData,
-        `${process.env.REACT_APP_USER_ID}`
-      );
-
-      return true;
-    } catch (error) {
-      console.error("Lỗi khi gửi email:", error);
-      return false;
+      await sendEmail(order);
+      addOrder(order);
+      navigate("/complete");
+      removeAllCart();
+    } catch (err) {
+      console.error("Failed to send order email:", err);
+      setSubmitError("We couldn't place your order. Please try again.");
+      setSubmitting(false);
     }
   };
 
-  return (
-    <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-6 sm:px-6 lg:px-8">
-      <div className="flex items-center justify-center ">
-        <Link to="/">
-          <h1
-            className="custom-logo "
-            style={{ color: "#c28b7a", font: "bold", fontSize: "40px" }}
-          >
-            Beauty
-          </h1>
-        </Link>
-      </div>
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-7xl lg:max-w-7xl">
-        <div className="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
-          <h2 className="mb-4 text-2xl font-extrabold text-gray-900">
-            Express Checkout
-          </h2>
-          <form className="space-y-6" onSubmit={handleConfirmCheckout}>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div>
-                <div className="mb-4">
-                  <label
-                    className="flex items-center space-x-3 p-3 rounded-lg border border-gray-300 hover:border-gray-400 cursor-pointer"
-                    htmlFor="cod"
-                  >
-                    <input
-                      type="radio"
-                      id="cod"
-                      name="paymentMethod"
-                      value="COD"
-                      checked={true}
-                      readOnly
-                      className="h-4 w-4 text-[#07174f]"
-                    />
-                    <span className="font-semibold text-gray-800">
-                      Cash on Delivery (COD)
-                    </span>
-                  </label>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="email"
-                    className="block text-sm font-medium text-gray-700"
-                  >
-                    Contact <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    id="email"
-                    name="email"
-                    value={formData.email}
-                    onChange={handleChange}
-                    onBlur={handleBlur}
-                    className={`mt-1 block w-full px-3 py-2 border ${
-                      errors.email && touched.email
-                        ? "border-red-500"
-                        : "border-gray-300"
-                    } rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm`}
-                    placeholder="Email"
-                  />
-                  {errors.email && touched.email && (
-                    <p className="text-[#CB0404] text-xs mt-1">
-                      {errors.email}
-                    </p>
-                  )}
-                  <div className="flex items-center mt-2">
-                    <input
-                      type="checkbox"
-                      id="newsOffers"
-                      name="newsOffers"
-                      checked={formData.newsOffers}
-                      onChange={handleChange}
-                      className="mr-2"
-                    />
-                    <label
-                      htmlFor="newsOffers"
-                      className="text-sm text-gray-600"
-                    >
-                      Email me with news and offers
-                    </label>
-                  </div>
-                </div>
-                <div className="flex items-center mb-4">
-                  <hr className="flex-grow border-gray-300" />
-                  <span className="mx-4 text-gray-500">OR</span>
-                  <hr className="flex-grow border-gray-300" />
-                </div>
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">
-                  Shipping Address
-                </h3>
-                <p className="text-sm text-gray-500 mb-4">
-                  IMPORTANT: All international orders are subject to customs and
-                  duty fees as defined by the country of import. Customs and
-                  duty fees are not included in your ColourPop order and/or
-                  shipping total. ColourPop is not responsible for fees
-                  associated with import. All fees must be paid by the parcel
-                  recipient.
-                </p>
-                <div className="grid grid-cols-2 gap-4 mb-4">
-                  <div className="col-span-2">
-                    <label
-                      htmlFor="country"
-                      className="block text-sm font-medium text-gray-700"
-                    >
-                      Country/Region <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      id="country"
-                      name="country"
-                      value={formData.country}
-                      onChange={handleChange}
-                      className="mt-1 block w-full px-3 py-2 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-                    >
-                      <option>Vietnam</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="firstName"
-                      className="block text-sm font-medium text-gray-700"
-                    >
-                      First Name <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      id="firstName"
-                      name="firstName"
-                      value={formData.firstName}
-                      onChange={handleChange}
-                      onBlur={handleBlur}
-                      className={`mt-1 block w-full px-3 py-2 border ${
-                        errors.firstName && touched.firstName
-                          ? "border-red-500"
-                          : "border-gray-300"
-                      } rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm`}
-                      placeholder="First name"
-                    />
-                    {errors.firstName && touched.firstName && (
-                      <p className="text-[#CB0404] text-xs mt-1">
-                        {errors.firstName}
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="lastName"
-                      className="block text-sm font-medium text-gray-700"
-                    >
-                      Last Name <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      id="lastName"
-                      name="lastName"
-                      value={formData.lastName}
-                      onChange={handleChange}
-                      onBlur={handleBlur}
-                      className={`mt-1 block w-full px-3 py-2 border ${
-                        errors.lastName && touched.lastName
-                          ? "border-red-500"
-                          : "border-gray-300"
-                      } rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm`}
-                      placeholder="Last name"
-                    />
-                    {errors.lastName && touched.lastName && (
-                      <p className="text-[#CB0404] text-xs mt-1">
-                        {errors.lastName}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <div className="mb-4">
-                  <label
-                    htmlFor="company"
-                    className="block text-sm font-medium text-gray-700"
-                  >
-                    Company (optional)
-                  </label>
-                  <input
-                    type="text"
-                    id="company"
-                    name="company"
-                    value={formData.company}
-                    onChange={handleChange}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-                    placeholder="Company"
-                  />
-                </div>
-                <div className="mb-4">
-                  <label
-                    htmlFor="address"
-                    className="block text-sm font-medium text-gray-700"
-                  >
-                    Address <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    id="address"
-                    name="address"
-                    value={formData.address}
-                    onChange={handleChange}
-                    onBlur={handleBlur}
-                    className={`mt-1 block w-full px-3 py-2 border ${
-                      errors.address && touched.address
-                        ? "border-red-500"
-                        : "border-gray-300"
-                    } rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm`}
-                    placeholder="Address"
-                  />
-                  {errors.address && touched.address && (
-                    <p className="text-[#CB0404] text-xs mt-1">
-                      {errors.address}
-                    </p>
-                  )}
-                </div>
-                <div className="mb-4">
-                  <label
-                    htmlFor="apartment"
-                    className="block text-sm font-medium text-gray-700"
-                  >
-                    Apartment, suite, etc. (optional)
-                  </label>
-                  <input
-                    type="text"
-                    id="apartment"
-                    name="apartment"
-                    value={formData.apartment}
-                    onChange={handleChange}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
-                    placeholder="Apartment, suite, etc."
-                  />
-                </div>
-                <div className="grid grid-cols-3 gap-4 mb-4">
-                  <div>
-                    <label
-                      htmlFor="city"
-                      className="block text-sm font-medium text-gray-700"
-                    >
-                      City <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      id="city"
-                      name="city"
-                      value={formData.city}
-                      onChange={handleChange}
-                      onBlur={handleBlur}
-                      className={`mt-1 block w-full px-3 py-2 border ${
-                        errors.city && touched.city
-                          ? "border-red-500"
-                          : "border-gray-300"
-                      } rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm`}
-                      placeholder="City"
-                    />
-                    {errors.city && touched.city && (
-                      <p className="text-[#CB0404] text-xs mt-1">
-                        {errors.city}
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="province"
-                      className="block text-sm font-medium text-gray-700"
-                    >
-                      Province <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      id="province"
-                      name="province"
-                      value={formData.province}
-                      onChange={handleChange}
-                      onBlur={handleBlur}
-                      className={`mt-1 block w-full px-3 py-2 border ${
-                        errors.province && touched.province
-                          ? "border-red-500"
-                          : "border-gray-300"
-                      } rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm`}
-                      placeholder="Province"
-                    />
-                    {errors.province && touched.province && (
-                      <p className="text-[#CB0404] text-xs mt-1">
-                        {errors.province}
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="postalCode"
-                      className="block text-sm font-medium text-gray-700"
-                    >
-                      Postal Code <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      id="postalCode"
-                      name="postalCode"
-                      value={formData.postalCode}
-                      onChange={handleChange}
-                      onBlur={handleBlur}
-                      className={`mt-1 block w-full px-3 py-2 border ${
-                        errors.postalCode && touched.postalCode
-                          ? "border-red-500"
-                          : "border-gray-300"
-                      } rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm`}
-                      placeholder="Postal Code"
-                    />
-                    {errors.postalCode && touched.postalCode && (
-                      <p className="text-[#CB0404] text-xs mt-1">
-                        {errors.postalCode}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <div className="mb-4">
-                  <label
-                    htmlFor="phone"
-                    className="block text-sm font-medium text-gray-700"
-                  >
-                    Phone <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="tel"
-                    id="phone"
-                    name="phone"
-                    value={formData.phone}
-                    onChange={handleChange}
-                    onBlur={handleBlur}
-                    className={`mt-1 block w-full px-3 py-2 border ${
-                      errors.phone && touched.phone
-                        ? "border-red-500"
-                        : "border-gray-300"
-                    } rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm`}
-                    placeholder="Phone"
-                  />
-                  {errors.phone && touched.phone && (
-                    <p className="text-[#CB0404] text-xs mt-1">
-                      {errors.phone}
-                    </p>
-                  )}
-                </div>
-                <div className="flex items-center mt-2">
-                  <input
-                    type="checkbox"
-                    id="textOffers"
-                    name="textOffers"
-                    checked={formData.textOffers}
-                    onChange={handleChange}
-                    className="mr-2"
-                  />
-                  <label htmlFor="textOffers" className="text-sm text-gray-600">
-                    Text me with news and offers
-                  </label>
-                </div>
-                <div className="flex justify-between mt-6">
-                  <button
-                    onClick={handleCancelCheckout}
-                    type="button"
-                    className="bg-gray-200 text-gray-700 py-2 px-4 rounded-lg font-semibold"
-                  >
-                    Cancel Checkout
-                  </button>
-                  <button
-                    type="submit"
-                    className="bg-[#07174f] text-white py-2 px-4 rounded-lg font-semibold"
-                  >
-                    Complete checkout
-                  </button>
-                </div>
-              </div>
-              <ItemCheckout onProductsChange={handleProductsChange} />
-            </div>
-          </form>
+  if (!cart.length) {
+    return (
+      <div className="min-h-screen bg-cream">
+        <CheckoutSteps current={0} />
+        <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-24 text-center">
+          <div className="grid h-20 w-20 place-items-center rounded-full bg-rose-light text-rose"><ShoppingBag size={32} /></div>
+          <p className="text-lg font-medium">Your bag is empty</p>
+          <Link to="/products" className="rounded-full bg-ink px-8 py-3 text-sm font-medium text-white hover:bg-rose">Continue shopping</Link>
         </div>
       </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-cream">
+      <CheckoutSteps current={1} />
+      <form noValidate onSubmit={onSubmit} className="mx-auto grid w-[92%] max-w-6xl gap-8 py-10 lg:grid-cols-[1fr_400px]">
+        <div className="space-y-6">
+          <Link to="/products" className="inline-flex items-center gap-2 text-sm text-ink/60 hover:text-ink"><ArrowLeft size={16} /> Continue shopping</Link>
+
+          <Section title="Contact">
+            <Field name="email" label="Email" type="email" autoComplete="email" {...fieldProps} />
+            <label className="mt-4 flex items-center gap-3 text-sm text-ink/70">
+              <input type="checkbox" name="newsOffers" checked={form.newsOffers} onChange={onChange} className="h-4 w-4 accent-rose" />
+              Email me with news and offers
+            </label>
+          </Section>
+
+          <Section title="Shipping address">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block sm:col-span-2">
+                <span className="mb-1.5 block text-xs font-medium text-ink/60">Country/Region</span>
+                <select name="country" value={form.country} onChange={onChange} className={inputCls(false)}>
+                  <option>Vietnam</option>
+                </select>
+              </label>
+              <Field name="firstName" label="First name" autoComplete="given-name" {...fieldProps} />
+              <Field name="lastName" label="Last name" autoComplete="family-name" {...fieldProps} />
+              <Field name="company" label="Company" optional className="sm:col-span-2" {...fieldProps} />
+              <Field name="address" label="Address" autoComplete="address-line1" className="sm:col-span-2" {...fieldProps} />
+              <Field name="apartment" label="Apartment, suite, etc." optional autoComplete="address-line2" className="sm:col-span-2" {...fieldProps} />
+              <AddressFields fieldProps={fieldProps} setForm={setForm} setTouched={setTouched} />
+              <Field name="postalCode" label="Postal code" autoComplete="postal-code" {...fieldProps} />
+              <Field name="phone" label="Phone" type="tel" autoComplete="tel" {...fieldProps} />
+            </div>
+            <label className="mt-4 flex items-center gap-3 text-sm text-ink/70">
+              <input type="checkbox" name="textOffers" checked={form.textOffers} onChange={onChange} className="h-4 w-4 accent-rose" />
+              Text me with news and offers
+            </label>
+          </Section>
+
+          <Section title="Payment">
+            <label className="flex items-center gap-3 rounded-xl border-2 border-ink p-4">
+              <input type="radio" name="paymentMethod" value="COD" checked readOnly className="h-4 w-4 accent-ink" />
+              <span className="font-medium">Cash on Delivery (COD)</span>
+            </label>
+          </Section>
+        </div>
+
+        <aside className="lg:sticky lg:top-6 lg:self-start">
+          <div className="rounded-3xl bg-white p-6 md:p-8">
+            <h2 className="mb-5 text-lg font-semibold">Order summary</h2>
+            <ul className="max-h-[320px] space-y-4 overflow-y-auto pr-1">
+              {cart.map((item) => (
+                <li key={item.uniqueId} className="flex items-center gap-4">
+                  <div className="relative shrink-0">
+                    <img src={item.image} alt={item.name} className="h-16 w-16 rounded-xl bg-cream object-contain p-1" />
+                    <span className="absolute -right-2 -top-2 grid h-5 min-w-[20px] place-items-center rounded-full bg-ink px-1 text-[10px] text-white">{item.quantity}</span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-2 text-sm">{item.name}</p>
+                    {item.color && <span className="mt-1 inline-block h-3 w-3 rounded-full ring-1 ring-ink/10" style={{ background: item.color }} />}
+                  </div>
+                  <p className="text-sm font-medium">{formatMoney(item.price * item.quantity)}</p>
+                </li>
+              ))}
+            </ul>
+            <dl className="mt-6 space-y-2 border-t border-ink/10 pt-5 text-sm">
+              <div className="flex justify-between"><dt className="text-ink/60">Subtotal</dt><dd>{formatMoney(totals.subtotal)}</dd></div>
+              <div className="flex justify-between"><dt className="text-ink/60">Tax (8%)</dt><dd>{formatMoney(totals.tax)}</dd></div>
+              <div className="flex justify-between"><dt className="text-ink/60">Shipping</dt><dd className="text-emerald-600">Free</dd></div>
+              <div className="flex justify-between border-t border-ink/10 pt-4 text-lg font-semibold"><dt>Total</dt><dd className="text-right">{formatMoney(totals.total)}<VndPrice usd={totals.total} className="block text-xs font-normal text-ink/50" /></dd></div>
+            </dl>
+            {submitError && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-600">{submitError}</p>}
+            <button type="submit" disabled={submitting} className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-ink py-4 text-sm font-semibold text-white transition hover:bg-rose disabled:opacity-60">
+              {submitting ? <><Loader2 size={16} className="animate-spin" /> Placing order…</> : <><Lock size={14} /> Place order</>}
+            </button>
+          </div>
+        </aside>
+      </form>
     </div>
   );
 }

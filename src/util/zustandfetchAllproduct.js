@@ -1,7 +1,7 @@
 // store/useProductStore.js
 import { create } from 'zustand';
 
-const useAllProductStore = create((set) => ({
+const useAllProductStore = create((set, get) => ({
   products: [], // Trạng thái lưu trữ danh sách sản phẩm
   isLoading: false, // Trạng thái loading
   error: null, // Trạng thái lỗi
@@ -9,6 +9,8 @@ const useAllProductStore = create((set) => ({
   categoryFilter: '',
   // Hàm fetch dữ liệu từ API
   fetchAllProducts: async (retryCount = 0) => {
+    // Shop, home and best sellers all share this one ~1.6 MB request.
+    if (retryCount === 0 && (get().isLoading || get().products.length)) return;
     set({ isLoading: true, error: null }); // Bắt đầu loading
     try {
       const response = await fetch('https://makeup-api.herokuapp.com/api/v1/products.json');
@@ -17,7 +19,7 @@ const useAllProductStore = create((set) => ({
         throw new Error('Failed to fetch products');
       }
       const data = await response.json();
-      const limitedData = data.slice(10, 40); // Chỉ lấy 30 sản phẩm đầu tiên
+      const limitedData = data.filter((p) => Number(p.price) > 0); // unpriced products can't be sold
       
       set({ products: limitedData, isLoading: false }); // Lưu dữ liệu vào state
     } catch (error) {

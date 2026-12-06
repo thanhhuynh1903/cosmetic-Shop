@@ -1,194 +1,92 @@
-"use client";
-
 import { useState, useEffect } from "react";
-import NavItem from "../../NavItem/NavItem";
+import { Link, NavLink, useLocation } from "react-router-dom";
+import { Heart, Menu, Package, X, ShoppingBag } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 import routes from "../../../route/routes";
-import { Link } from "react-router-dom";
-// import logo from "../../../assets/imgs/logo.png";
-import { Menu, X } from "lucide-react";
+import useCartStore from "../../../util/zustandCartState";
+import useWishlistStore from "../../../util/zustandWishlist";
+import { hasHF } from "../../../util/hf";
 import "./Header.css";
-import { motion } from "framer-motion";
+
+const LINKS = [
+  ["Home", routes.home],
+  ["Shop", routes.products],
+  ...(hasHF ? [["Snap & Shop", routes.snap]] : []),
+  ["About", routes.about],
+  ["Blog", routes.blog],
+  ["Contact", routes.content],
+];
 
 export default function Header() {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const navVariants = {
-    inactive: { scale: 1, opacity: 1 },
-    active: {
-      scale: 1.1,
-      opacity: 1,
-      transition: { type: "spring", stiffness: 300 },
-    },
-  };
-  // Toggle mobile menu
-  const toggleMenu = () => {
-    setIsMenuOpen(!isMenuOpen);
-  };
+  const { pathname } = useLocation();
+  const { cart, openDrawer } = useCartStore();
+  const count = cart.reduce((n, item) => n + item.quantity, 0);
+  const saved = useWishlistStore((s) => s.items.length);
+  const iconCls = "relative grid h-11 w-11 place-items-center rounded-full text-ink transition hover:bg-rose-light";
 
-  // Close mobile menu when window is resized to desktop size
+  useEffect(() => setMenuOpen(false), [pathname]);
   useEffect(() => {
-    const handleResize = () => {
-      if (window.innerWidth >= 768) {
-        setIsMenuOpen(false);
-      }
-    };
-
-    // Add scroll event listener to change header style on scroll
-    const handleScroll = () => {
-      if (window.scrollY > 50) {
-        setScrolled(true);
-      } else {
-        setScrolled(false);
-      }
-    };
-
-    window.addEventListener("resize", handleResize);
-    window.addEventListener("scroll", handleScroll);
-
-    return () => {
-      window.removeEventListener("resize", handleResize);
-      window.removeEventListener("scroll", handleScroll);
-    };
+    const onScroll = () => setScrolled(window.scrollY > 20);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Common NavItem styling
-  const navItemStyle = ({ isActive }) =>
-    isActive
-      ? "mx-[20px]  hover:border-[f8fafc] border-b-[2px] border-[f8fafc]"
-      : "mx-[20px]  hover:border-[f8fafc] ";
-
-  // Mobile NavItem styling
-  const mobileNavItemStyle = ({ isActive }) =>
-    isActive
-      ? "block border-b border-gray-200 text-center font-medium"
-      : "block border-b border-gray-200 text-center";
-
   return (
-    <div
-      className={`color-header w-full sticky top-0 z-50 ${
-        scrolled ? "shadow-md" : ""
-      }`}
-    >
-      <div className="w-full md:w-[88%] h-full mx-auto px-4 md:px-0">
-        <div className="flex items-center justify-between p-3">
-          {/* Logo */}
-          <div className="flex items-center justify-center">
-            {/* <img src={logo || "/placeholder.svg"} className="w-12 h-12 md:w-16 md:h-16 object-cover" /> */}
-            <Link to="/">
-              <h1 className="custom-logo text-2xl md:text-3xl">Beauty</h1>
-            </Link>
-          </div>
+    <header className={`sticky top-0 z-50 transition-all duration-300 ${scrolled ? "bg-cream/80 shadow-sm backdrop-blur-lg" : "bg-cream"}`}>
+      <div className="mx-auto flex h-16 w-[92%] max-w-7xl items-center justify-between md:h-20">
+        <Link to="/" className="custom-logo text-3xl md:text-4xl">Beauty</Link>
 
-          {/* Desktop Navigation */}
-          <div className="hidden md:flex text-white">
-            <NavItem className={navItemStyle} to={routes.home}>
+        <nav className="hidden items-center gap-8 md:flex" aria-label="Main">
+          {LINKS.map(([label, to]) => (
+            <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `relative py-2 text-sm tracking-wide transition-colors ${isActive ? "text-ink" : "text-ink/55 hover:text-ink"}`}>
               {({ isActive }) => (
-                <motion.div
-                  variants={navVariants}
-                  animate={isActive ? "active" : "inactive"}
-                  whileHover="hover"
-                >
-                  Home
-                </motion.div>
+                <>
+                  {label}
+                  {isActive && <motion.span layoutId="nav-underline" className="absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full bg-rose" />}
+                </>
               )}
-            </NavItem>
-            <NavItem className={navItemStyle} to={routes.products}>
-              {({ isActive }) => (
-                <motion.div
-                  variants={navVariants}
-                  animate={isActive ? "active" : "inactive"}
-                  whileHover="hover"
-                >
-                  Products
-                </motion.div>
-              )}
-            </NavItem>
-            <NavItem className={navItemStyle} to={routes.about}>
-              {({ isActive }) => (
-                <motion.div
-                  variants={navVariants}
-                  animate={isActive ? "active" : "inactive"}
-                  whileHover="hover"
-                >
-                  About
-                </motion.div>
-              )}
-            </NavItem>
-            <NavItem className={navItemStyle} to={routes.blog}>
-              {({ isActive }) => (
-                <motion.div
-                  variants={navVariants}
-                  animate={isActive ? "active" : "inactive"}
-                  whileHover="hover"
-                >
-                  Blog
-                </motion.div>
-              )}
-            </NavItem>
-            <NavItem className={navItemStyle} to={routes.content}>
-              {({ isActive }) => (
-                <motion.div
-                  variants={navVariants}
-                  animate={isActive ? "active" : "inactive"}
-                  whileHover="hover"
-                >
-                  Contact
-                </motion.div>
-              )}
-            </NavItem>
-          </div>
+            </NavLink>
+          ))}
+        </nav>
 
-          {/* Mobile Menu Button */}
-          <button
-            className="md:hidden text-white focus:outline-none"
-            onClick={toggleMenu}
-            aria-label={isMenuOpen ? "Close menu" : "Open menu"}
-          >
-            {isMenuOpen ? <X size={24} /> : <Menu size={24} />}
+        <div className="flex items-center gap-1">
+          <Link to={routes.orders} aria-label="My orders" title="My orders" className={`${iconCls} hidden sm:grid`}>
+            <Package size={20} />
+          </Link>
+          <Link to={routes.wishlist} aria-label={`Wishlist, ${saved} items`} title="Wishlist" className={iconCls}>
+            <Heart size={20} />
+            {saved > 0 && <span className="absolute right-1 top-1 grid h-5 min-w-[20px] place-items-center rounded-full bg-ink px-1 text-[10px] font-semibold text-white">{saved}</span>}
+          </Link>
+          <button onClick={openDrawer} aria-label={`Open bag, ${count} items`} title="Bag" className={iconCls}>
+            <ShoppingBag size={20} />
+            <AnimatePresence>
+              {count > 0 && (
+                <motion.span key={count} initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} className="absolute right-1 top-1 grid h-5 min-w-[20px] place-items-center rounded-full bg-rose px-1 text-[10px] font-semibold text-white">
+                  {count}
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </button>
+          <button className="grid h-11 w-11 place-items-center rounded-full md:hidden" onClick={() => setMenuOpen((o) => !o)} aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen}>
+            {menuOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
         </div>
-
-        {/* Mobile Navigation */}
-        {isMenuOpen && (
-          <div className="md:hidden bg-white text-gray-800 py-2 px-4 shadow-lg rounded-b-lg absolute left-0 right-0 z-50 transition-all duration-300 ease-in-out">
-            <NavItem
-              className={mobileNavItemStyle}
-              to={routes.home}
-              onClick={() => setIsMenuOpen(false)}
-            >
-              Home
-            </NavItem>
-            <NavItem
-              className={mobileNavItemStyle}
-              to={routes.products}
-              onClick={() => setIsMenuOpen(false)}
-            >
-              Products
-            </NavItem>
-            <NavItem
-              className={mobileNavItemStyle}
-              to={routes.about}
-              onClick={() => setIsMenuOpen(false)}
-            >
-              About
-            </NavItem>
-            <NavItem
-              className={mobileNavItemStyle}
-              to={routes.blog}
-              onClick={() => setIsMenuOpen(false)}
-            >
-              Blog
-            </NavItem>
-            <NavItem
-              className={mobileNavItemStyle}
-              to={routes.content}
-              onClick={() => setIsMenuOpen(false)}
-            >
-              Content
-            </NavItem>
-          </div>
-        )}
       </div>
-    </div>
+
+      <AnimatePresence>
+        {menuOpen && (
+          <motion.nav initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-t border-ink/5 bg-cream md:hidden" aria-label="Mobile">
+            {[...LINKS, ["My orders", routes.orders]].map(([label, to]) => (
+              <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `block px-[4%] py-4 text-lg ${isActive ? "text-rose" : "text-ink"}`}>
+                {label}
+              </NavLink>
+            ))}
+          </motion.nav>
+        )}
+      </AnimatePresence>
+    </header>
   );
 }

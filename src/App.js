@@ -5,6 +5,9 @@ import publicRoutes from "./route/publicRoutes";
 import Header from "./components/layouts/Header/Header";
 import "./App.css"; // Import file CSS
 import Footer from "./components/layouts/Footer/Footer";
+import Drawer from "./components/Drawer/Drawer";
+import BeautyAdvisor from "./components/BeautyAdvisor/BeautyAdvisor";
+import { hasHF } from "./util/hf";
 import ErrorPage404 from "./page/ErrorPage/ErrorPage";
 import { useEffect } from "react";
 function ScrollToTop() {
@@ -40,6 +43,8 @@ const App = () => {
         </Routes>
       </div>
       {!hideHeaderFooter && <Footer />}
+      {!hideHeaderFooter && hasHF && <BeautyAdvisor />}
+      <Drawer />
     </div>
   );
 };

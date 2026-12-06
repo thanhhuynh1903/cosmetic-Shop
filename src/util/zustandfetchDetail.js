@@ -10,13 +10,9 @@ const useDetailStore = create((set) => ({
 
   // Function to fetch product detail from API
   fetchProductDetail: async (id) => {
-    console.log(id);
-    
-    set({ isLoading: true, error: null }); // Start loading
+    set({ isLoading: true, error: null, product: null }); // Start loading, drop previous product
     try {
       const response = await fetch(`https://makeup-api.herokuapp.com/api/v1/products/${id}.json`);
-      console.log(response.data);
-      
       if (!response.ok) {
         throw new Error('Failed to fetch product detail');
       }
@@ -35,7 +31,7 @@ const useDetailStore = create((set) => ({
       let data = await response.json();
       
       // Filter out current product and limit to 4 items
-      data = data.filter(product => product.id !== excludeId).slice(0, 4);
+      data = data.filter(product => product.id !== excludeId && Number(product.price) > 0).slice(0, 4);
       set({ relatedProducts: data, isLoadingRelated: false });
     } catch (err) {
       set({ errorRelated: err.message, isLoadingRelated: false });

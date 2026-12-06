@@ -4,6 +4,7 @@ import Home from "../../../page/Home/Home";
 import AboutSection from "../../../page/About/components/AboutSection";
 import Content from "../../../page/Content/Content";
 import Blog from "../../../page/Blog/Blog";
+import Mostlike from "../../Mostlike/Mostlike";
 
 function TotalComponents() {
   return (
@@ -34,6 +35,7 @@ function TotalComponents() {
         >
           <Product />
         </motion.div>
+        <Mostlike />
       </div>
       <motion.div
         initial={{ opacity: 0, y: 40 }}

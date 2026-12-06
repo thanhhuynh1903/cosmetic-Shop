@@ -18,7 +18,7 @@ function Product() {
                 alt="Soap"
                 className="object-cover w-full h-auto rounded-lg shadow-md"
               />
-              <Link>
+              <Link to="/products">
                 <button className="product-button">Soap</button>
               </Link>
             </div>
@@ -29,7 +29,7 @@ function Product() {
                 alt="Lotion"
                 className="rounded-lg object-cover w-full shadow-md"
               />
-              <Link>
+              <Link to="/products">
                 <button className="product-button">Lotion</button>
               </Link>
             </div>
@@ -40,7 +40,7 @@ function Product() {
                 alt="Shower"
                 className="rounded-lg object-cover w-full shadow-md"
               />
-              <Link>
+              <Link to="/products">
                 <button className="product-button">Shower</button>
               </Link>
             </div>
@@ -51,7 +51,7 @@ function Product() {
                 alt="Natural"
                 className="rounded-lg object-cover w-full shadow-md"
               />
-              <Link>
+              <Link to="/products">
                 <button className="product-button">Natural</button>
               </Link>
             </div>
@@ -65,7 +65,7 @@ function Product() {
                 alt="Soap"
                 className="object-cover w-full h-full rounded-lg shadow-md"
               />
-              <Link>
+              <Link to="/products">
                 <button className="product-button">Soap</button>
               </Link>
             </div>
@@ -77,7 +77,7 @@ function Product() {
                   alt="Lotion"
                   className="rounded-lg object-cover w-full h-full shadow-md"
                 />
-                <Link>
+                <Link to="/products">
                   <button className="product-button">Lotion</button>
                 </Link>
               </div>
@@ -88,7 +88,7 @@ function Product() {
                   alt="Shower"
                   className="rounded-lg object-cover w-full h-full shadow-md"
                 />
-                <Link>
+                <Link to="/products">
                   <button className="product-button">Shower</button>
                 </Link>
               </div>
@@ -99,7 +99,7 @@ function Product() {
                   alt="Natural"
                   className="rounded-lg object-cover w-full shadow-md"
                 />
-                <Link>
+                <Link to="/products">
                   <button className="product-button">Natural</button>
                 </Link>
               </div>

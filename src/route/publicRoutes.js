@@ -9,6 +9,10 @@ import Checkout from '../page/Checkout';
 import CompleteOrder from '../page/CompleteOrder/CompleteOrder';
 import ErrorPage from '../page/ErrorPage/ErrorPage';
 import BlogPost from '../page/Blog/BlogDetail/BlogDetai';
+import SnapShop from '../page/SnapShop/SnapShop';
+import Wishlist from '../page/Wishlist/Wishlist';
+import Orders from '../page/Orders/Orders';
+import { hasHF } from '../util/hf';
 const publicRoutes = [
   {
     path: '/',
@@ -29,6 +33,16 @@ const publicRoutes = [
     path: '/blog/:id',
     component: BlogPost,
     title: 'Blog',
+  },
+  {
+    path: '/wishlist',
+    component: Wishlist,
+    title: 'Wishlist',
+  },
+  {
+    path: '/orders',
+    component: Orders,
+    title: 'My orders',
   },
   {
     path: '/checkout',
@@ -61,5 +75,8 @@ const publicRoutes = [
     title: 'ErrorPage',
   },
 ];
+
+// AI pages exist only when AI is enabled (see util/hf.js).
+if (hasHF) publicRoutes.push({ path: '/snap', component: SnapShop, title: 'Snap & Shop' });
 
 export default publicRoutes;
